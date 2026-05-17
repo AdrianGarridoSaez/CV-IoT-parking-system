@@ -163,4 +163,3 @@ labo/final/
 - Flask + SQLite
 - Ultralytics YOLO + EasyOCR
 - Chart.js
-# CV-IoT-parking-system
