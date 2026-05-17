@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Smart Parking — Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex; flex-direction: column; align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white; border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 40px; max-width: 1100px; width: 100%;
+        }
+        h1 { color: #667eea; margin-bottom: 6px; text-align: center; }
+        .subtitle { color: #666; text-align: center; margin-bottom: 30px; font-size: 0.9em; }
+
+        /* Stats bar */
+        .stats-bar {
+            display: flex; justify-content: center; gap: 14px;
+            flex-wrap: wrap; margin-bottom: 26px;
+        }
+        .stat-badge {
+            background: #f0f2ff; border: 1px solid #c5caff;
+            border-radius: 8px; padding: 10px 18px; font-size: 0.9em; color: #444;
+        }
+        .stat-badge strong { color: #667eea; font-size: 1.25em; }
+        .stat-badge.full { background: #ffe4e6; border-color: #f08784; color: #8c1f1c; }
+        .stat-badge.full strong { color: #c0392b; }
+
+        /* Section card */
+        .section {
+            border: 2px solid #e0e0e0; border-radius: 10px;
+            overflow: hidden; margin-bottom: 24px;
+        }
+        .section-header {
+            padding: 14px 20px; background: #f5f5f5;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .section-header h3 { color: #333; margin: 0; font-size: 1.05em; }
+        .section-body { padding: 20px; }
+
+        /* Parking lot */
+        .parking-lot {
+            background: #4a4a4a; padding: 24px 20px;
+            display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
+        }
+        .spot {
+            height: 130px; border-radius: 6px;
+            border: 2px solid rgba(255,255,255,0.15);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            font-weight: bold; color: white;
+            transition: background 0.4s ease, box-shadow 0.4s ease;
+            gap: 4px;
+        }
+        .spot.occupied { background: #c0392b; box-shadow: inset 0 0 12px rgba(0,0,0,0.3); }
+        .spot.free     { background: #27ae60; box-shadow: 0 0 12px rgba(39,174,96,0.5); }
+        .spot-icon { font-size: 2em; }
+        .spot-id   { font-size: 1.1em; }
+        .spot-plate { font-size: 0.82em; opacity: 0.95; font-weight: bold;
+                      background: rgba(0,0,0,0.25); padding: 1px 8px; border-radius: 3px; }
+        .spot-ts   { font-size: 0.7em; opacity: 0.85; font-weight: normal; }
+
+        .legend {
+            display: flex; gap: 22px; padding: 10px 20px;
+            background: #f5f5f5; border-top: 1px solid #e0e0e0;
+            font-size: 0.85em; color: #555;
+        }
+        .legend-item { display: flex; align-items: center; gap: 6px; }
+        .legend-dot { width: 13px; height: 13px; border-radius: 3px; }
+        .legend-dot.occupied { background: #c0392b; }
+        .legend-dot.free     { background: #27ae60; }
+
+        /* Scan */
+        .spot-picker {
+            display: flex; align-items: center; gap: 12px;
+            margin-bottom: 14px; flex-wrap: wrap;
+        }
+        .spot-picker label { font-size: 0.92em; color: #444; font-weight: 600; }
+        .spot-picker .spot-options { display: flex; gap: 8px; }
+        .spot-options input[type=radio] { display: none; }
+        .spot-options label {
+            border: 2px solid #c5caff; background: #f0f2ff;
+            color: #4a5cd0; border-radius: 6px;
+            padding: 6px 14px; cursor: pointer; font-weight: 600;
+            transition: all 0.15s ease;
+        }
+        .spot-options input[type=radio]:checked + label {
+            background: #667eea; color: white; border-color: #667eea;
+        }
+        .spot-options input[type=radio]:disabled + label {
+            opacity: 0.35; cursor: not-allowed;
+            background: #f5f5f5; border-color: #ddd; color: #999;
+        }
+
+        .drop-zone {
+            border: 2px dashed #bbb; border-radius: 10px;
+            padding: 28px; text-align: center; cursor: pointer;
+            transition: border-color 0.2s, background 0.2s; background: #fafafa;
+        }
+        .drop-zone:hover, .drop-zone.dragover { border-color: #667eea; background: #f0f2ff; }
+        .drop-zone.disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+        .drop-zone input[type=file] { display: none; }
+        .drop-zone label { cursor: pointer; color: #667eea; font-weight: 600; }
+        .drop-zone p   { color: #999; font-size: 0.85em; margin-top: 6px; }
+        #preview { display: none; margin-top: 18px; text-align: center; }
+        #preview img { max-width: 100%; max-height: 280px; border-radius: 8px; border: 1px solid #e0e0e0; }
+        #filename { font-size: 0.8em; color: #999; margin-top: 6px; }
+        #scanBtn {
+            display: none; margin-top: 16px; width: 100%; padding: 14px;
+            background: #667eea; color: white; border: none; border-radius: 8px;
+            font-size: 1em; font-weight: 600; cursor: pointer;
+            transition: background 0.2s;
+        }
+        #scanBtn:hover:not(:disabled) { background: #5568d4; }
+        #scanBtn:disabled              { background: #aab; cursor: not-allowed; }
+        #scanStatus  { margin-top: 12px; font-size: 0.9em; color: #555; text-align: center; min-height: 1.2em; }
+        .scan-blocked {
+            background: #ffe4e6; border: 1px solid #f08784; color: #8c1f1c;
+            padding: 12px 16px; border-radius: 8px; font-size: 0.9em; text-align: center;
+            margin-bottom: 14px; display: none;
+        }
+
+        /* Plates table */
+        .plates-table { width: 100%; border-collapse: collapse; font-size: 0.88em; }
+        .plates-table th { background: #667eea; color: white; padding: 9px 12px; text-align: left; }
+        .plates-table td { padding: 9px 12px; border-bottom: 1px solid #eee; }
+        .plates-table tr:nth-child(even) td { background: #f7f8ff; }
+        .plate-chip { background: #667eea; color: white; border-radius: 4px;
+                      padding: 2px 8px; font-weight: 700; }
+        .spot-chip  { background: #2c3e50; color: white; border-radius: 4px;
+                      padding: 2px 8px; font-weight: 700; font-size: 0.92em; }
+        .exit-btn {
+            background: #e67e22; color: white; border: none; border-radius: 5px;
+            padding: 6px 12px; font-size: 0.82em; font-weight: 600; cursor: pointer;
+            transition: background 0.2s;
+        }
+        .exit-btn:hover { background: #ca6815; }
+        .empty-row { text-align: center; color: #aaa; padding: 16px; }
+
+        .footer { text-align: center; margin-top: 18px; color: #666; font-size: 0.83em; }
+
+        /* Sensor section */
+        .sensor-banner {
+            text-align: center; padding: 10px 14px; border-radius: 8px;
+            font-weight: 600; margin-bottom: 18px;
+        }
+        .sensor-banner.pending { background: #FFF9C4; color: #7B6000; border: 2px solid #F9A825; }
+        .sensor-banner.ok      { background: #E8F5E9; color: #1B5E20; border: 2px solid #43A047; }
+
+        /* Components-online panel */
+        .components-row {
+            display: flex; gap: 10px; flex-wrap: wrap;
+            justify-content: center; margin-bottom: 18px;
+        }
+        .comp-badge {
+            padding: 6px 12px; border-radius: 16px;
+            font-size: 0.85em; font-weight: 600;
+            border: 1.5px solid transparent;
+        }
+        .comp-badge.online  { background: #E8F5E9; color: #1B5E20; border-color: #43A047; }
+        .comp-badge.offline { background: #FFEBEE; color: #B71C1C; border-color: #E53935; }
+        .comp-badge.unknown { background: #ECEFF1; color: #555;    border-color: #B0BEC5; }
+        .comp-badge .dot { display: inline-block; width: 8px; height: 8px;
+                           border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+        .comp-badge.online  .dot { background: #43A047; }
+        .comp-badge.offline .dot { background: #E53935; }
+        .comp-badge.unknown .dot { background: #B0BEC5; }
+        .sensor-cards {
+            display: flex; gap: 18px; justify-content: center;
+            flex-wrap: wrap; margin-bottom: 18px;
+        }
+        .sensor-card {
+            background: #fafbff; border: 2px solid #c5caff;
+            border-radius: 10px; padding: 16px 24px; min-width: 180px;
+            text-align: center;
+        }
+        .sensor-card.occupied { border-color: #c0392b; background: #fef2f2; }
+        .sensor-card.free     { border-color: #27ae60; background: #f1faf4; }
+        .sensor-card h4 { margin-bottom: 8px; color: #444; font-size: 1em; }
+        .sensor-value   { font-size: 1.7em; font-weight: 700; color: #222; margin: 0 0 4px; }
+        .sensor-state   { font-size: 0.9em; color: #666; margin: 0; }
+        .sensor-chart-wrap {
+            background: white; border-radius: 10px;
+            border: 1px solid #e0e0e0; padding: 14px;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+<div class="container">
+    <h1>🅿️ IoT Smart Parking</h1>
+    <p class="subtitle">Edge-computing demo · Web ↔ Pipeline ↔ DB microservices</p>
+
+    <!-- Stats -->
+    <div class="stats-bar">
+        <div class="stat-badge" id="statCapacity">Capacity: <strong>—</strong></div>
+        <div class="stat-badge" id="statActive">Active cars: <strong>—</strong></div>
+        <div class="stat-badge" id="statHistory">Historical visits: <strong>—</strong></div>
+    </div>
+
+    <!-- Parking lot -->
+    <div class="section">
+        <div class="section-header">
+            <h3>Parking Spots — Live State</h3>
+            <small style="color:#888">Color driven by HC-SR04 sensor (live MQTT)</small>
+        </div>
+        <div class="parking-lot" id="parkingLot">
+            <!-- rendered by JS -->
+        </div>
+        <div class="legend">
+            <div class="legend-item"><div class="legend-dot occupied"></div> Occupied</div>
+            <div class="legend-item"><div class="legend-dot free"></div> Free</div>
+        </div>
+    </div>
+
+    <!-- Scan -->
+    <div class="section">
+        <div class="section-header"><h3>New Entry — Plate Detection</h3></div>
+        <div class="section-body">
+            <div class="scan-blocked" id="scanBlocked">
+                🚫 <strong>Parking is full.</strong> No new cars can enter until an existing car exits.
+            </div>
+            <div class="spot-picker" id="spotPicker">
+                <label>Assign to:</label>
+                <div class="spot-options" id="spotOptions">
+                    <!-- rendered by JS -->
+                </div>
+            </div>
+            <div class="drop-zone" id="dropZone">
+                <input type="file" id="fileInput" accept="image/*" />
+                <label for="fileInput">Choose an image</label>
+                <p>or drag &amp; drop here</p>
+            </div>
+            <div id="preview">
+                <img id="previewImg" src="" alt="preview" />
+                <p id="filename"></p>
+            </div>
+            <button id="scanBtn" onclick="runScan()">Scan plate &amp; park</button>
+            <p id="scanStatus"></p>
+        </div>
+    </div>
+
+    <!-- Active cars -->
+    <div class="section">
+        <div class="section-header">
+            <h3>Active Cars in Lot</h3>
+            <small style="color:#888">Plate ↔ spot binding (independent of sensor)</small>
+        </div>
+        <div style="padding: 0 20px 16px 20px">
+            <table class="plates-table">
+                <thead>
+                    <tr>
+                        <th>Plate</th>
+                        <th>Spot</th>
+                        <th>Confidence</th>
+                        <th>Entry timestamp</th>
+                        <th style="text-align:right">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="activeBody">
+                    <tr><td colspan="5" class="empty-row">Loading…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Live sensor section ──────────────────────────────────────────────── -->
+    <div class="section">
+        <div class="section-header">
+            <h3>Sensores en vivo (HC-SR04 → MQTT)</h3>
+            <small style="color:#888">Raw distance & threshold flag from the producer</small>
+        </div>
+        <div class="section-body">
+            <div id="sensor-banner" class="sensor-banner pending">⏳ Verificando handshake del stack...</div>
+            <div class="components-row" id="componentsRow">
+                <!-- one .comp-badge per known component; rendered by JS -->
+            </div>
+            <div class="sensor-cards">
+                <div class="sensor-card" id="scard-s1">
+                    <h4>Sensor 1 → A1</h4>
+                    <p class="sensor-value" id="sval-s1">-- cm</p>
+                    <p class="sensor-state" id="sstate-s1">—</p>
+                </div>
+                <div class="sensor-card" id="scard-s2">
+                    <h4>Sensor 2 → A2</h4>
+                    <p class="sensor-value" id="sval-s2">-- cm</p>
+                    <p class="sensor-state" id="sstate-s2">—</p>
+                </div>
+            </div>
+            <div class="sensor-chart-wrap">
+                <canvas id="sensorChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        IoT Smart Parking · Docker microservices · SQLite persistence
+    </div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let lotState   = {};                                            // {space_id: {occupied, updated_at}}
+let activeBy   = {};                                            // {space_id: active_visit row}
+let lastStatus = { capacity: 0, active: 0, full: false, free_spaces: [] };
+let selectedSpot = null;
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function fmtTs(iso) {
+    if (!iso) return '';
+    // The backend stores UTC ISO strings (e.g. "2026-05-14T17:30:00+00:00").
+    // new Date() parses them as UTC; getHours() etc. return values in the
+    // BROWSER's local timezone, so this works for any viewer worldwide.
+    try {
+        const d = new Date(iso);
+        if (isNaN(d)) throw new Error('bad date');
+        const pad = n => String(n).padStart(2, '0');
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+               ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    } catch {
+        return iso.replace('T', ' ').replace('Z', '').slice(0, 19);
+    }
+}
+
+async function api(path, opts) {
+    const res = await fetch(path, opts);
+    const txt = await res.text();
+    let body  = null;
+    try { body = txt ? JSON.parse(txt) : null; } catch (_) { body = txt; }
+    return { ok: res.ok, status: res.status, body };
+}
+
+// ── Renderers ─────────────────────────────────────────────────────────────────
+function renderLot() {
+    const lot = document.getElementById('parkingLot');
+    const ids = Object.keys(lotState).sort();
+    if (!ids.length) {
+        lot.innerHTML = '<p style="color:#ddd;grid-column:1/-1;text-align:center">No spaces configured</p>';
+        return;
+    }
+    lot.innerHTML = ids.map(id => {
+        const sp     = lotState[id];
+        const occ    = !!sp.occupied;          // sensor state
+        const visit  = activeBy[id];           // plate binding (camera)
+        const cls    = occ ? 'occupied' : 'free';
+        const icon   = occ ? '🚗' : '🟢';
+        // Plate shown whenever a plate is bound — even if the sensor says free.
+        // The icon/colour stays sensor-driven, so a divergence is visible.
+        const plate  = visit ? `<span class="spot-plate">${visit.plate}</span>` : '';
+        return `
+            <div class="spot ${cls}">
+                <span class="spot-icon">${icon}</span>
+                <span class="spot-id">${id}</span>
+                ${plate}
+                <span class="spot-ts">${fmtTs(sp.updated_at)}</span>
+            </div>`;
+    }).join('');
+}
+
+function renderSpotPicker() {
+    const container = document.getElementById('spotOptions');
+    const ids       = Object.keys(lotState).sort();
+    const freeSet   = new Set(lastStatus.free_spaces || []);
+
+    // Keep selection if still free; otherwise pick the first free spot
+    if (selectedSpot && !freeSet.has(selectedSpot)) selectedSpot = null;
+    if (!selectedSpot && lastStatus.free_spaces && lastStatus.free_spaces.length) {
+        selectedSpot = lastStatus.free_spaces[0];
+    }
+
+    container.innerHTML = ids.map(id => {
+        const isFree   = freeSet.has(id);
+        const checked  = (id === selectedSpot) ? 'checked' : '';
+        const disabled = isFree ? '' : 'disabled';
+        return `
+            <input type="radio" name="space_id" id="opt-${id}" value="${id}" ${checked} ${disabled}
+                   onchange="selectedSpot='${id}'">
+            <label for="opt-${id}">${id}${isFree ? '' : ' (occupied)'}</label>`;
+    }).join('');
+}
+
+function renderStats() {
+    document.getElementById('statCapacity').innerHTML = `Capacity: <strong>${lastStatus.capacity}</strong>`;
+    const activeBadge = document.getElementById('statActive');
+    activeBadge.innerHTML = `Active cars: <strong>${lastStatus.active}</strong>`;
+    activeBadge.classList.toggle('full', lastStatus.full);
+
+    document.getElementById('scanBlocked').style.display = lastStatus.full ? 'block' : 'none';
+    document.getElementById('dropZone').classList.toggle('disabled', lastStatus.full);
+    document.getElementById('spotPicker').style.opacity   = lastStatus.full ? 0.4 : 1;
+    document.getElementById('spotPicker').style.pointerEvents = lastStatus.full ? 'none' : 'auto';
+
+    const sb = document.getElementById('scanBtn');
+    sb.disabled = lastStatus.full || sb.dataset.busy === '1';
+}
+
+function renderActive(rows) {
+    activeBy = {};
+    for (const r of rows) if (r.space_id) activeBy[r.space_id] = r;
+
+    const tbody = document.getElementById('activeBody');
+    if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-row">No cars currently in the lot.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = rows.map(r => `
+        <tr>
+            <td><span class="plate-chip">${r.plate ?? '—'}</span></td>
+            <td>${r.space_id ? `<span class="spot-chip">${r.space_id}</span>` : '—'}</td>
+            <td>${r.confidence ? (r.confidence * 100).toFixed(1) + '%' : '—'}</td>
+            <td>${fmtTs(r.entry_ts)}</td>
+            <td style="text-align:right">
+                <button class="exit-btn" onclick="exitPlate(${r.id})">Exit</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+// ── Pollers ───────────────────────────────────────────────────────────────────
+async function refreshStatus() {
+    const r = await api('/api/status');
+    if (r.ok) {
+        lastStatus = r.body;
+        renderStats();
+        renderSpotPicker();
+        renderLot();
+    }
+}
+
+async function refreshLot() {
+    const r = await api('/api/spaces');
+    if (r.ok) {
+        lotState = {};
+        for (const s of r.body) lotState[s.space_id] = s;
+        renderLot();
+        renderSpotPicker();
+    }
+}
+
+async function refreshActive() {
+    const r = await api('/api/plates/active');
+    if (r.ok) renderActive(r.body);
+}
+
+async function refreshHistory() {
+    const r = await api('/api/plates/history?limit=500');
+    if (r.ok) {
+        document.getElementById('statHistory').innerHTML =
+            `Historical visits: <strong>${r.body.length}</strong>`;
+    }
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+async function exitPlate(plateId) {
+    if (!confirm('Mark this car as exited? Its parking spot will be freed.')) return;
+    const r = await api(`/api/plates/${plateId}/exit`, { method: 'POST' });
+    if (!r.ok) {
+        alert(r.body?.error || `Exit failed (${r.status})`);
+        return;
+    }
+    await Promise.all([refreshActive(), refreshLot(), refreshStatus(), refreshHistory()]);
+}
+
+// ── Scan upload ───────────────────────────────────────────────────────────────
+const fileInput   = document.getElementById('fileInput');
+const dropZone    = document.getElementById('dropZone');
+const preview     = document.getElementById('preview');
+const previewImg  = document.getElementById('previewImg');
+const filenameTxt = document.getElementById('filename');
+const scanBtn     = document.getElementById('scanBtn');
+const scanStatus  = document.getElementById('scanStatus');
+
+function loadFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    previewImg.src = URL.createObjectURL(file);
+    filenameTxt.textContent = file.name;
+    preview.style.display = 'block';
+    scanBtn.style.display = 'block';
+    scanStatus.textContent = '';
+}
+
+fileInput.addEventListener('change', () => loadFile(fileInput.files[0]));
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop',      e => {
+    e.preventDefault(); dropZone.classList.remove('dragover');
+    if (lastStatus.full) return;
+    loadFile(e.dataTransfer.files[0]);
+});
+
+async function runScan() {
+    const file = fileInput.files[0];
+    if (!file) return;
+    if (lastStatus.full) { alert('Parking is full.'); return; }
+    if (!selectedSpot)   { alert('Pick a parking spot first.'); return; }
+
+    scanBtn.dataset.busy = '1';
+    scanBtn.disabled = true;
+    scanStatus.textContent = `Running plate detection (assigning to ${selectedSpot})…`;
+
+    const form = new FormData();
+    form.append('image', file);
+    form.append('space_id', selectedSpot);
+
+    const r = await api('/api/scan', { method: 'POST', body: form });
+    scanBtn.dataset.busy = '0';
+
+    if (!r.ok) {
+        scanStatus.textContent = 'Error: ' + (r.body?.error || `HTTP ${r.status}`);
+    } else {
+        const stored = r.body.stored || [];
+        if (stored.length) {
+            const s = stored[0];
+            scanStatus.textContent =
+                `✅ Plate ${s.plate} parked at ${s.space_id}.`;
+        } else {
+            scanStatus.textContent = '⚠ No plate detected — nothing was stored.';
+        }
+        // Reset preview so the next upload starts clean
+        fileInput.value = '';
+        preview.style.display = 'none';
+        scanBtn.style.display = 'none';
+    }
+
+    await Promise.all([refreshStatus(), refreshLot(), refreshActive(), refreshHistory()]);
+}
+
+// ── Bootstrap ─────────────────────────────────────────────────────────────────
+(async () => {
+    await refreshLot();
+    await refreshActive();
+    await refreshStatus();
+    await refreshHistory();
+    initSensorChart();
+    refreshSensors();
+})();
+setInterval(refreshStatus,  2000);
+setInterval(refreshLot,     3000);
+setInterval(refreshActive,  4000);
+setInterval(refreshHistory, 8000);
+setInterval(refreshSensors, 2000);
+
+// ── Live sensor section ───────────────────────────────────────────────────────
+const TOPIC_S1 = 'sensors/posicion1';
+const TOPIC_S2 = 'sensors/posicion2';
+let sensorChart = null;
+
+function initSensorChart() {
+    const ctx = document.getElementById('sensorChart').getContext('2d');
+    sensorChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                { label: 'Sensor 1 (cm)', borderColor: '#1976D2',
+                  backgroundColor: 'rgba(25,118,210,0.08)', tension: 0.3, data: [] },
+                { label: 'Sensor 2 (cm)', borderColor: '#E53935',
+                  backgroundColor: 'rgba(229,57,53,0.08)', tension: 0.3, data: [] },
+            ],
+        },
+        options: {
+            animation: false, responsive: true, maintainAspectRatio: false,
+            scales: {
+                y: { title: { display: true, text: 'Distancia (cm)' }, min: 0 },
+                x: { ticks: { maxTicksLimit: 12 } },
+            },
+        },
+    });
+    // Ensure the chart has a height even before data arrives
+    document.getElementById('sensorChart').style.height = '260px';
+}
+
+function fmtSensorValue(v) {
+    if (v === null || v === undefined) return '-- cm';
+    if (v <= -100) return 'Sin objeto';
+    return Number(v).toFixed(1) + ' cm';
+}
+
+function renderSensorCard(idx, entry) {
+    const card  = document.getElementById('scard-s' + idx);
+    const value = document.getElementById('sval-s' + idx);
+    const state = document.getElementById('sstate-s' + idx);
+    if (!entry) {
+        value.textContent = '-- cm';
+        state.textContent = '—';
+        card.className = 'sensor-card';
+        return;
+    }
+    value.textContent = fmtSensorValue(entry.value);
+    if (entry.below_threshold === true) {
+        card.className = 'sensor-card occupied';
+        state.textContent = '🅿️ OCUPADO';
+    } else if (entry.below_threshold === false) {
+        card.className = 'sensor-card free';
+        state.textContent = '🟢 LIBRE';
+    } else {
+        card.className = 'sensor-card';
+        state.textContent = '—';
+    }
+}
+
+// Components the dashboard cares about. Order = display order.
+const COMPONENT_ORDER = ['producer', 'consumer', 'gateway', 'bridge', 'web'];
+
+function renderComponents(components) {
+    const row = document.getElementById('componentsRow');
+    components = components || {};
+    row.innerHTML = COMPONENT_ORDER.map(role => {
+        const c = components[role];
+        let cls = 'unknown', label = role;
+        if (c && c.online === true)  cls = 'online';
+        if (c && c.online === false) cls = 'offline';
+        return `<span class="comp-badge ${cls}"><span class="dot"></span>${label}</span>`;
+    }).join('');
+}
+
+async function refreshSensors() {
+    const r = await api('/api/sensors');
+    if (!r.ok || !r.body) return;
+    const raw = r.body;
+
+    renderComponents(raw.components);
+
+    // Banner
+    const banner = document.getElementById('sensor-banner');
+    if (raw.handshake === 'ok') {
+        banner.className = 'sensor-banner ok';
+        banner.textContent = '✅ Stack handshake verificado — datos en tiempo real';
+    } else {
+        banner.className = 'sensor-banner pending';
+        banner.textContent = '⏳ Verificando handshake del stack...';
+    }
+
+    // Cards
+    renderSensorCard(1, raw.current?.[TOPIC_S1]);
+    renderSensorCard(2, raw.current?.[TOPIC_S2]);
+
+    // Chart
+    if (sensorChart && raw.history) {
+        const s1 = raw.history.filter(x => x.topic === TOPIC_S1).slice(-50);
+        const s2 = raw.history.filter(x => x.topic === TOPIC_S2).slice(-50);
+        const base = s1.length >= s2.length ? s1 : s2;
+        sensorChart.data.labels           = base.map(x => x.timestamp);
+        sensorChart.data.datasets[0].data = s1.map(x => x.value <= -100 ? null : x.value);
+        sensorChart.data.datasets[1].data = s2.map(x => x.value <= -100 ? null : x.value);
+        sensorChart.update();
+    }
+}
+</script>
+</body>
+</html>

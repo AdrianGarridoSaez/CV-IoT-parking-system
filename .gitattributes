@@ -1,0 +1,22 @@
+# Force LF line endings for all text files in this project, regardless of OS.
+# Silences the "LF will be replaced by CRLF" warning on Windows clones.
+* text=auto eol=lf
+
+# Binary files: leave them alone (no line-ending conversion at all)
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.zip   binary
+*.tar   binary
+*.tar.gz binary
+*.bin   binary
+*.elf   binary
+*.pt    binary
+*.onnx  binary
+
+# Shell scripts must always be LF (they break on CRLF)
+*.sh    text eol=lf
+Makefile text eol=lf

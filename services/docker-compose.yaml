@@ -1,0 +1,69 @@
+services:
+  mosquitto:
+    container_name: mosquitto-broker
+    image: eclipse-mosquitto
+    ports:
+      - "1883:1883"          # MQTT
+      - "9001:9001"          # MQTT over WebSocket
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+    restart: unless-stopped
+
+  mqtt_bridge:
+    build: ./mqtt_bridge
+    container_name: mqtt-bridge
+    environment:
+      - MQTT_BROKER_HOST=mosquitto
+      - MQTT_BROKER_PORT=1883
+      - DB_URL=http://db:5001
+      - BRIDGE_PORT=5002
+      - SPACE_FOR_S1=A1
+      - SPACE_FOR_S2=A2
+      - TZ=${TZ:-Europe/Madrid}
+    depends_on:
+      - mosquitto
+      - db
+    restart: unless-stopped
+
+  pipeline:
+    build: ./pipeline_service
+    container_name: pipeline-container
+    ports:
+      - "5000:5000"
+    volumes:
+      - ../plate_cv:/plate_cv
+    restart: unless-stopped
+
+  db:
+    build: ./db_service
+    container_name: db-container
+    ports:
+      - "5001:5001"
+    environment:
+      SQLITE_DB_PATH: /data/iot_parking.db
+      PARKING_SPACES: "A1,A2"
+      DB_PORT: "5001"
+    volumes:
+      - ./db_data:/data
+    restart: unless-stopped
+
+  web:
+    build: ./web_service
+    container_name: web-container
+    ports:
+      - "8080:8080"
+    environment:
+      PIPELINE_URL:      http://pipeline:5000
+      DB_URL:            http://db:5001
+      BRIDGE_URL:        http://mqtt_bridge:5002
+      MQTT_BROKER_HOST:  mosquitto
+      MQTT_BROKER_PORT:  "1883"
+      GATEWAY_TOPIC:     gateway/open
+      GATE_DURATION_MS:  "5000"
+      WEB_PORT:          "8080"
+    depends_on:
+      - pipeline
+      - db
+      - mqtt_bridge
+      - mosquitto
+    restart: unless-stopped
